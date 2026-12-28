@@ -72,9 +72,19 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest assembleDebug --no-daemon --console=plain
 
-      - name: Upload Debug APK artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: Name Debug APK
+        id: apk
+        run: |
+          VERSION="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)"
+          APK="ColorGlass-${VERSION:-debug}-build${{ github.run_number }}-debug.apk"
+          mv app/build/outputs/apk/debug/app-debug.apk "${APK}"
+          echo "file=${APK}" >> "$GITHUB_OUTPUT"
+
+      # archive: false publishes the .apk itself instead of a zip; the file name becomes the artifact name.
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.apk.outputs.file }}
+          archive: false
+          if-no-files-found: error
           retention-days: 14
