@@ -454,9 +454,10 @@ internal object NativeLauncherGlass {
         }
         entry.ready()
         attachOrUpdate(host, drawable, settings, bounds.width(), bounds.height(), feature)
-        if (feature == LiquidGlassFeature.LAUNCHER && blurNode != null) {
+        if (blurNode != null) {
             // ColorOS maps one window-sized backdrop image onto the canvas the node is drawn into.
-            // Inside a folder-sized effect layer the whole wallpaper is squeezed into the folder,
+            // Inside a surface-sized effect layer the whole wallpaper is squeezed into the folder,
+            // and the overview clear button, itself in a hardware layer, gets no backdrop at all,
             // so the glass has to be the node's own backdrop effect, drawn directly like stock.
             if (!syncBackdropGlass(drawable, entry)) return false
             canvas.drawRenderNode(blurNode)
@@ -857,30 +858,22 @@ internal object NativeLauncherGlass {
             detachTrackingOnly(drawable)
             return incoming
         }
-        if (feature == LiquidGlassFeature.LAUNCHER) {
-            if (field(drawable, "mBlurNode") !is RenderNode) return incoming
-            val entry = track(host, drawable, layer = false)
-            if (incoming !== entry.backdropGlass) {
-                entry.originalRenderEffect = incoming
-                entry.hasOriginalRenderEffect = true
-            }
-            val bounds = drawable.bounds
-            if (!bounds.isEmpty && bounds.width() > 1 && bounds.height() > 1) {
-                attachOrUpdate(host, drawable, settings, bounds.width(), bounds.height(), feature)
-                val glass = NativeLiquidGlass.backdropEffect(drawable)
-                if (glass != null) {
-                    entry.backdropGlass = glass
-                    return glass
-                }
-            }
-            return entry.backdropGlass ?: incoming
-        }
-        val entry = entries[drawable] ?: return incoming
-        if (incoming !== entry.appliedRenderEffect) {
+        if (field(drawable, "mBlurNode") !is RenderNode) return incoming
+        val entry = track(host, drawable, layer = false)
+        if (incoming !== entry.backdropGlass) {
             entry.originalRenderEffect = incoming
             entry.hasOriginalRenderEffect = true
         }
-        return entry.appliedRenderEffect ?: incoming
+        val bounds = drawable.bounds
+        if (!bounds.isEmpty && bounds.width() > 1 && bounds.height() > 1) {
+            attachOrUpdate(host, drawable, settings, bounds.width(), bounds.height(), feature)
+            val glass = NativeLiquidGlass.backdropEffect(drawable)
+            if (glass != null) {
+                entry.backdropGlass = glass
+                return glass
+            }
+        }
+        return entry.backdropGlass ?: incoming
     }
 
     private fun detachTrackingOnly(drawable: Drawable) {
