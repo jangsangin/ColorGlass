@@ -35,6 +35,7 @@ internal object PanelSettingsJson {
         "shade_backdrop_opacity", "glass_corner_radius_dp", "glass_blur_fps",
         "ios27_preset", "ios27_custom_params", "ios27_saved_presets", "scoped_glass_configs",
         "recents_backdrop_tone", "recents_backdrop_opacity", "recents_backdrop_blur_scale",
+        "glass_continuous_corners", "glass_touch_glow", "glass_press_deform",
     )
 
     private val intKeys = setOf(
@@ -127,6 +128,9 @@ internal object PanelSettingsJson {
             "recents_backdrop_tone" to settings.recentsBackdropTone,
             "recents_backdrop_opacity" to settings.recentsBackdropOpacity,
             "recents_backdrop_blur_scale" to settings.recentsBackdropBlurScale,
+            "glass_continuous_corners" to settings.glassContinuousCorners,
+            "glass_touch_glow" to settings.glassTouchGlow,
+            "glass_press_deform" to settings.glassPressDeform,
         )
         return buildString {
             append("{\n")

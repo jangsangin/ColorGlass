@@ -691,6 +691,19 @@ class SoundbarModule : XposedModule() {
             ModuleDebugLog.w("GlassSoundbar", "Neither volume contract matched; keeping stock panel. ${DeviceProfile.detectionSummary}")
             return
         }
+        runCatching {
+            val dispatch = android.view.ViewGroup::class.java
+                .getDeclaredMethod("dispatchTouchEvent", android.view.MotionEvent::class.java)
+            hook(dispatch).intercept { chain ->
+                runCatching {
+                    GlassTouchEffects.onDispatch(
+                        chain.thisObject as android.view.ViewGroup, chain.getArg(0) as android.view.MotionEvent,
+                    )
+                }.onFailure { ModuleDebugLog.w("GlassSoundbar", "Glass touch effect failed", it) }
+                chain.proceed()
+            }
+            hookLog(Log.INFO, "GlassSoundbar", "Glass touch effect hook installed")
+        }.onFailure { hookLog(Log.WARN, "GlassSoundbar", "Glass touch effect hook unavailable", it) }
         // Optional multi-app UI hooks must not affect audio data or prevent the main hooks.
         runCatching {
             val dialog = Class.forName("com.oplus.systemui.volume.OplusVolumeDialogImpl", false, param.classLoader)

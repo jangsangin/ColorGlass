@@ -47,6 +47,7 @@ internal object NativeLiquidGlass {
         val sampledTintArgb: Int = 0,
         val rimColorArgb: Int = 0,
         val opticalParams: GlassOpticalParams = GlassOpticalParams.DEFAULT,
+        val glow: GlassGlow = GlassGlow.NONE,
     )
 
     private class Renderer(
@@ -251,6 +252,12 @@ internal object NativeLiquidGlass {
     }
 
     fun isDirectBlurTarget(drawable: Drawable): Boolean = targets[drawable]?.let { it.proxy == null } == true
+
+    /** Attached surfaces that belong to [root], for touch feedback. */
+    internal fun touchSurfaces(root: View): List<GlassTouchEffects.Surface> = targets.entries.mapNotNull { (drawable, target) ->
+        val host = target.host.get()?.takeIf { it.rootView === root } ?: return@mapNotNull null
+        GlassTouchEffects.Surface(drawable, host, target.role, target.scope)
+    }
 
     fun isDrawing(): Boolean = drawing.get() == true
 
@@ -655,6 +662,7 @@ internal object NativeLiquidGlass {
                 sampledTintArgb = sampledTintArgb,
                 rimColorArgb = rimColorArgb,
                 opticalParams = target.opticalParams,
+                glow = GlassTouchEffects.glowFor(drawable, night),
             )
             if (renderer.lastState != state) {
                 if (target.scope == LiquidGlassScope.NOTIFICATION && android.util.Log.isLoggable("GlassNotif", android.util.Log.DEBUG)) {
@@ -671,6 +679,7 @@ internal object NativeLiquidGlass {
                     target = target,
                     sampledTintArgb = sampledTintArgb,
                     rimColorArgb = rimColorArgb,
+                    glow = state.glow,
                 )
                 node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
                 renderer.lastState = state
@@ -748,6 +757,7 @@ internal object NativeLiquidGlass {
         target: SurfaceTarget,
         sampledTintArgb: Int = 0,
         rimColorArgb: Int = 0,
+        glow: GlassGlow = GlassGlow.NONE,
     ) {
         val spec = LiquidGlassParams.ios27Spec(target.role, night, target.tone, target.tintEnabled, target.opacityScale)
         val p = target.opticalParams
@@ -823,6 +833,11 @@ internal object NativeLiquidGlass {
             LiquidGlassParams.effectiveDispersion(target.role, target.dispersion, p.dispersionScale),
         )
         bindRimColorUniform(shader, rimColorArgb)
+        // The shared shader keeps old values, so both effects are always written.
+        val corner = if (p.continuousCorners) LiquidGlassParams.continuousCorner(w, h, radius) else floatArrayOf(0f, 0f)
+        shader.setFloatUniform("uCorner", corner[0], corner[1])
+        shader.setFloatUniform("uTouch", glow.x, glow.y)
+        shader.setFloatUniform("uGlow", glow.radius, glow.strength)
     }
 
     private fun bindRimColorUniform(shader: RuntimeShader, rimColorArgb: Int) {

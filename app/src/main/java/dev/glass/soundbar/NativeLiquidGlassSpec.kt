@@ -3,7 +3,9 @@ package dev.glass.soundbar
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.log2
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.math.roundToInt
 
 internal enum class LiquidGlassSurfaceRole {
@@ -153,6 +155,8 @@ internal data class GlassOpticalParams(
     val glowOrContrast: Float = 1f,    // iOS 27: contrast scale
     val customBlur: Boolean = false,
     val customTint: Boolean = false,
+    // Global switch resolved by PanelSettings. It is not stored in presets.
+    val continuousCorners: Boolean = false,
 ) {
     val overridesOuterTintSlider: Boolean get() = customBlur || customTint
     fun resetBlur() = copy(blurRadius = DEFAULT.blurRadius, customBlur = false)
@@ -587,6 +591,18 @@ internal object LiquidGlassParams {
         return stops
     }
 
+    /**
+     * Extent and exponent of a corner that eases into the straight edge, like iOS continuous corners.
+     * The curve starts up to 1.528 radii from the corner and crosses the diagonal exactly where the
+     * circular arc does. Returns zeros (plain arc) when there is no room, as with capsules and circles.
+     */
+    fun continuousCorner(width: Float, height: Float, radius: Float): FloatArray {
+        val extent = min(radius * 1.528f, min(width, height) * 0.5f)
+        if (radius <= 0.5f || extent <= radius * 1.02f) return floatArrayOf(0f, 0f)
+        val diagonal = (1f - sqrt(0.5f)) * radius / extent
+        return floatArrayOf(extent, -1f / log2(1f - diagonal))
+    }
+
     fun refractionHeightPx(
         width: Float,
         height: Float,
@@ -650,6 +666,9 @@ internal const val LiquidGlassIos27Shader = """
     uniform float uAmount;
     uniform float uDispersion;
     uniform float4 uRimColor;
+    uniform float2 uCorner;
+    uniform float2 uTouch;
+    uniform float2 uGlow;
 
     float sdRoundedRect(float2 centered, float2 halfSize, float radius) {
         float2 q = abs(centered) - (halfSize - float2(radius));
@@ -666,6 +685,23 @@ internal const val LiquidGlassIos27Shader = """
         }
         float2 signs = float2(centered.x >= 0.0 ? 1.0 : -1.0, centered.y >= 0.0 ? 1.0 : -1.0);
         return outward * signs;
+    }
+
+    // Superellipse corner. Returns the distance in x and the outward normal in yz.
+    float3 continuousEdge(float2 centered, float2 halfSize) {
+        float2 q = abs(centered) - (halfSize - float2(uCorner.x));
+        float2 signs = float2(centered.x >= 0.0 ? 1.0 : -1.0, centered.y >= 0.0 ? 1.0 : -1.0);
+        if (q.x <= 0.0 || q.y <= 0.0) {
+            float2 side = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
+            return float3(max(q.x, q.y) - uCorner.x, side * signs);
+        }
+        float2 u = q / uCorner.x;
+        float major = max(max(u.x, u.y), 0.0001);
+        float2 slope = pow(u / major, float2(uCorner.y - 1.0));
+        float sum = dot(slope, u / major);
+        float norm = major * pow(sum, 1.0 / uCorner.y);
+        float steep = length(slope) * pow(sum, 1.0 / uCorner.y - 1.0);
+        return float3((norm - 1.0) * uCorner.x / max(steep, 0.0001), normalize(slope) * signs);
     }
 
     half4 sampleClamped(float2 p) {
@@ -731,13 +767,21 @@ internal const val LiquidGlassIos27Shader = """
         float2 halfSize = max(uSize * 0.5, float2(1.0));
         float2 centered = coord - halfSize;
         float radius = min(uRadius, min(halfSize.x, halfSize.y));
-        float sd = sdRoundedRect(centered, halfSize, radius);
+        float sd;
+        float2 normal;
+        if (uCorner.x > 0.0) {
+            float3 edge = continuousEdge(centered, halfSize);
+            sd = edge.x;
+            normal = edge.yz;
+        } else {
+            sd = sdRoundedRect(centered, halfSize, radius);
+            normal = roundedBoxNormal(centered, halfSize, radius);
+        }
         if (sd > 1.0) {
             return half4(0.0);
         }
         float shape = smoothstep(0.6, -1.0, sd);
         float inset = max(-sd, 0.0);
-        float2 normal = roundedBoxNormal(centered, halfSize, radius);
 
         float halfMinor = max(min(halfSize.x, halfSize.y), 1.0);
         float bevel = max(min(uBevelPx, halfMinor * 0.5), 1.0);
@@ -835,6 +879,12 @@ internal const val LiquidGlassIos27Shader = """
                 float inward = pow(1.0 - clamp(inset / (22.0 * px), 0.0, 1.0), 2.3) * tbMask;
                 rgb += uRimColor.rgb * (inward * 0.24 * uAmount * clamp(uRimColor.a, 0.0, 1.0));
             }
+        }
+
+        if (uGlow.y > 0.0) {
+            float reach = length(coord - uTouch) / max(uGlow.x, 1.0);
+            float grain = (fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+            rgb += float3(max(exp(-1.6 * reach * reach * reach) * uGlow.y + grain, 0.0));
         }
 
         rgb = clamp(rgb, float3(0.0), float3(1.0));

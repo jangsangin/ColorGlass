@@ -49,6 +49,10 @@
     <string name="shade_glass_white_veil_title">Translucent White Veil</string>
     <string name="glass_corner_radius_title">Corner Radius</string>
     <string name="glass_corner_radius_value">Corner Radius · %1$d dp</string>
+    <string name="section_glass_ios_effects">iOS-Style Effects</string>
+    <string name="switch_glass_continuous_corners">Continuous Corners</string>
+    <string name="switch_glass_touch_glow">Touch Glow</string>
+    <string name="switch_glass_press_deform">Elastic Press</string>
     <string name="shade_overlay_tone_title">Backdrop Overlay Tone</string>
     <string name="shade_overlay_opacity_title">Backdrop Overlay Opacity</string>
     <string name="shade_blur_scale_title">Backdrop Blur Strength</string>
